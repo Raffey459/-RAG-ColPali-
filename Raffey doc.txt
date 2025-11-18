@@ -1,0 +1,92 @@
+!pip install -U -q byaldi pdf2image qwen-vl-utils transformers
+# Tested with byaldi==0.0.4, pdf2image==1.17.0, qwen-vl-utils==0.0.8, transformers==4.45.0
+!sudo apt-get install -y poppler-utils
+import requests
+import os
+
+pdfs = {
+"MALM": "https://www.ikea.com/us/en/assembly_instructions/malm-4-drawer-chest-white__AA-2398381-2-100.pdf",
+"BILLY": "https://www.ikea.com/us/en/assembly_instructions/billy-bookcase-white__AA-1844854-6-2.pdf",
+"BOAXEL": "https://www.ikea.com/us/en/assembly_instructions/boaxel-wall-upright-white__AA-2341341-2-100.pdf",
+"ADILS": "https://www.ikea.com/us/en/assembly_instructions/adils-leg-white__AA-844478-6-2.pdf",
+"MICKE": "https://www.ikea.com/us/en/assembly_instructions/micke-desk-white__AA-476626-10-100.pdf"
+}
+
+output_dir = "data"
+os.makedirs(output_dir, exist_ok=True)
+
+for name, url in pdfs.items():
+response = requests.get(url)
+pdf_path = os.path.join(output_dir, f"{name}.pdf")
+
+with open(pdf_path, "wb") as f:
+f.write(response.content)
+
+print(f"Downloaded {name} to {pdf_path}")
+
+print("Downloaded files:", os.listdir(output_dir))
+import os
+from pdf2image import convert_from_path
+
+
+def convert_pdfs_to_images(pdf_folder):
+pdf_files = [f for f in os.listdir(pdf_folder) if f.endswith('.pdf')]
+all_images = {}
+
+for doc_id, pdf_file in enumerate(pdf_files):
+pdf_path = os.path.join(pdf_folder, pdf_file)
+images = convert_from_path(pdf_path)
+all_images[doc_id] = images
+
+return all_images
+
+all_images = convert_pdfs_to_images("/content/data/")
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 8, figsize=(15, 10))
+
+for i, ax in enumerate(axes.flat):
+img = all_images[0][i]
+ax.imshow(img)
+ax.axis('off')
+
+plt.tight_layout()
+plt.show()
+from byaldi import RAGMultiModalModel
+
+docs_retrieval_model = RAGMultiModalModel.from_pretrained("vidore/colpali-v1.2")
+docs_retrieval_model.index(
+input_path="data/",
+index_name="image_index",
+store_collection_with_index=False,
+overwrite=True
+)
+text_query = "How many people are needed to assemble the Malm?"
+
+results = docs_retrieval_model.search(text_query, k=3)
+results
+def get_grouped_images(results, all_images):
+grouped_images = []
+
+for result in results:
+doc_id = result['doc_id']
+page_num = result['page_num']
+grouped_images.append(all_images[doc_id][page_num - 1]) # page_num are 1-indexed, while doc_ids are 0-indexed. Source https://github.com/AnswerDotAI/byaldi?tab=readme-ov-file#searching
+
+return grouped_images
+
+grouped_images = get_grouped_images(results, all_images)
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 10))
+
+for i, ax in enumerate(axes.flat):
+img = grouped_images[i]
+ax.imshow(img)
+ax.axis('off')
+
+plt.tight_layout()
+plt.show()
+!pip install transformers accelerate qwen-vl-utils
+# Cell A: confirm GPU
+!nvidia-smi
